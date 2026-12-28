@@ -3,8 +3,8 @@ import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 
 export function setUpSwagger(app: NestFastifyApplication) {
   const options = new DocumentBuilder()
-    .setTitle('Medikat Backend')
-    .setDescription('The Medikat API in NestJs')
+    .setTitle('Auth Backend')
+    .setDescription('The Auth API in NestJs')
     .setVersion('1.0')
     .addBearerAuth()
     .build();

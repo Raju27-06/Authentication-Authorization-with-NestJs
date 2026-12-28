@@ -1,98 +1,158 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Authentication & Authorization API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+A NestJS API with JWT login, role checks and per-module permissions. It runs on Fastify and stores users in MongoDB through TypeORM.
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Getting started
 
-## Description
-
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
-
-## Project setup
+You need Node.js 20 or later and a MongoDB database.
 
 ```bash
-$ npm install
+npm install
+cp .env.example .env     # skip if you already have a .env; add the missing settings to it instead
+npm run seed:admin       # creates the first superAdmin
+npm run start:dev
 ```
 
-## Compile and run the project
+The API runs on `http://localhost:3000` by default, with Swagger docs at `/docs`. To try protected endpoints there, call `POST /auth/login`, then paste the `accessToken` into **Authorize**.
 
-```bash
-# development
-$ npm run start
+### Environment variables
 
-# watch mode
-$ npm run start:dev
+| Variable | Required | Purpose |
+|---|---|---|
+| `PORT` | No (3000) | Port the API listens on |
+| `MONGODB_URI` | Yes | MongoDB connection string, including the database name |
+| `JWT_SECRET` | Yes | Signs access tokens. Generate one with `openssl rand -base64 48` |
+| `JWT_EXPIRES_IN_SECONDS` | No (3600) | How long an access token lasts |
+| `SUPER_ADMIN_EMAIL` | For seeding | Email of the first superAdmin |
+| `SUPER_ADMIN_PASSWORD` | For seeding | Password of the first superAdmin |
 
-# production mode
-$ npm run start:prod
+## Endpoints
+
+| Method and path | Who can call it | What it does |
+|---|---|---|
+| `GET /` | Anyone | Welcome page |
+| `GET /docs` | Anyone | Swagger docs |
+| `POST /auth/login` | Anyone | Returns an access token |
+| `GET /user/me` | Any logged-in user | Returns the caller's own details |
+| `POST /user` | `superAdmin` | Creates a user |
+| `GET /user` | `superAdmin`, or `teamManagement` read access | Lists users |
+
+## Code flow
+
+### Startup
+
+1. `src/main.ts` creates the Fastify app, sets up Swagger and starts listening.
+2. `src/app.module.ts` reads the environment variables, connects to MongoDB, and registers the global guards and request validation.
+3. `UserService` makes sure the unique index on `email` exists. Startup fails if the database already has duplicate emails.
+
+### Login
+
+```mermaid
+sequenceDiagram
+    actor Client
+    participant AC as AuthController
+    participant AS as AuthService
+    participant US as UserService
+    participant DB as MongoDB
+
+    Client->>AC: POST /auth/login (email, password)
+    AC->>AS: login()
+    AS->>US: findByEmail()
+    US->>DB: find by lowercase email
+    DB-->>AS: user or nothing
+    AS->>AS: compare password hash, check isActive
+    alt valid
+        AS-->>Client: 200 with accessToken
+    else unknown email, wrong password or inactive
+        AS-->>Client: 401 Invalid email or password
+    end
 ```
 
-## Run tests
+The token holds the user's id, not their role or permissions.
 
-```bash
-# unit tests
-$ npm run test
+### Every other request
 
-# e2e tests
-$ npm run test:e2e
+The three guards run in this order, before the request body is validated:
 
-# test coverage
-$ npm run test:cov
+```mermaid
+flowchart TD
+    R[Request] --> P{"@Public()?"}
+    P -- yes --> V
+    P -- no --> J{"JwtAuthGuard:<br/>valid token and active user?"}
+    J -- no --> U[401 Unauthorized]
+    J -- yes --> RG{"RolesGuard:<br/>role allowed by @Roles()?"}
+    RG -- no --> F[403 Forbidden]
+    RG -- "yes, or no @Roles()" --> PG{"PermissionsGuard:<br/>superAdmin, or has the<br/>@RequirePermission() flag?"}
+    PG -- no --> F
+    PG -- "yes, or no @RequirePermission()" --> V{"ValidationPipe:<br/>valid input?"}
+    V -- no --> B[400 Bad Request]
+    V -- yes --> C[Controller] --> S[Service] --> D[(MongoDB)]
 ```
 
-## Deployment
+`JwtAuthGuard` reloads the user from the database each time, so role changes and deactivation apply on the next request.
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
+### Creating a user
 
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
+1. The guards confirm the caller is a `superAdmin`.
+2. `ValidationPipe` checks the body against `UserDto` and drops unknown fields.
+3. `UserService` lowercases the email, hashes the password with bcrypt and saves the user.
+4. The response leaves out the password. A duplicate email returns 409.
 
-```bash
-$ npm install -g @nestjs/mau
-$ mau deploy
+## Roles and permissions
+
+**Roles:** `superAdmin`, `doctor`, `clinic`, `staff`
+
+**Modules:** `dashboard`, `patient`, `appointment`, `doctor`, `teamManagement`, `payments`, `clinicService`. A user's `moduleAccess` holds `create`, `read`, `update` and `delete` flags for each one.
+
+New routes need a login by default. Use these decorators to change that:
+
+```ts
+@Public()                                // no login needed
+@Roles(Role.Doctor, Role.Clinic)         // must have one of these roles
+@RequirePermission('patient', 'update')  // must have this module flag
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+- With both `@Roles()` and `@RequirePermission()`, both must pass.
+- `superAdmin` skips module checks but not `@Roles()`, so list it there when it should have access.
+- A user with no `moduleAccess` fails every module check.
+- Use `@CurrentUser()` on a handler parameter to get the logged-in user.
 
-## Resources
+## Project structure
 
-Check out a few resources that may come in handy when working with NestJS:
+```text
+src/
+├── main.ts                  Starts the app
+├── app.module.ts            Connects all the parts
+├── setupSwagger.ts          Swagger setup
+├── validation.provider.ts   Global request validation
+├── seed-super-admin.ts      Creates the first superAdmin
+├── auth/
+│   ├── auth.controller.ts   POST /auth/login
+│   ├── auth.service.ts      Checks credentials, issues tokens
+│   ├── auth.providers.ts    Registers the guards in order
+│   ├── decorators/          @Public, @Roles, @RequirePermission, @CurrentUser
+│   ├── dto/                 Login input
+│   └── guards/              Login, role and permission checks
+├── user/
+│   ├── user.controller.ts   User endpoints
+│   ├── user.service.ts      User logic and database access
+│   ├── dto/                 User input, roles and modules
+│   └── entities/            User database model
+└── services/common/         Password hashing
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Scripts
 
-## Support
+| Command | What it does |
+|---|---|
+| `npm run start:dev` | Runs the app and restarts on changes |
+| `npm run build` | Compiles to `dist/` |
+| `npm run start:prod` | Runs the compiled app |
+| `npm run seed:admin` | Creates the first superAdmin; changes nothing if the email exists |
+| `npm test` | Unit and authorization tests; no database needed |
+| `npm run test:e2e` | End-to-end test; needs `MONGODB_URI` and `JWT_SECRET` |
+| `npm run lint` | Lints and auto-fixes the code |
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+## Not included yet
 
-## Stay in touch
-
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
-
-## License
-
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+Refresh tokens, logout, password reset, login rate limiting, and endpoints to edit or delete users.
