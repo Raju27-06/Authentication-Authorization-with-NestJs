@@ -21,22 +21,22 @@ export class AccessModuleDto {
   @IsNotEmpty()
   @IsBoolean()
   @ApiProperty({ default: false })
-  create: boolean;
+  create!: boolean;
 
   @IsNotEmpty()
   @IsBoolean()
   @ApiProperty({ default: false })
-  read: boolean;
+  read!: boolean;
 
   @IsNotEmpty()
   @IsBoolean()
   @ApiProperty({ default: false })
-  update: boolean;
+  update!: boolean;
 
   @IsNotEmpty()
   @IsBoolean()
   @ApiProperty({ default: false })
-  delete: boolean;
+  delete!: boolean;
 }
 
 export class ModuleDto {
@@ -44,43 +44,43 @@ export class ModuleDto {
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  dashboard: AccessModuleDto;
+  dashboard!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  patient: AccessModuleDto;
+  patient!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  appointment: AccessModuleDto;
+  appointment!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  doctor: AccessModuleDto;
+  doctor!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  teamManagement: AccessModuleDto;
+  teamManagement!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  payments: AccessModuleDto;
+  payments!: AccessModuleDto;
 
   @IsNotEmpty()
   @Type(() => AccessModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => AccessModuleDto })
-  clinicService: AccessModuleDto;
+  clinicService!: AccessModuleDto;
 }
 
 export class UserDto {
@@ -118,11 +118,11 @@ export class UserDto {
   @IsString()
   @IsOptional()
   @ApiProperty()
-  profileImage: string;
+  profileImage!: string;
 
   @IsOptional()
   @Type(() => ModuleDto)
   @ValidateNested()
   @ApiProperty({ type: () => ModuleDto })
-  moduleAccess: ModuleDto;
+  moduleAccess!: ModuleDto;
 }
