@@ -5,6 +5,7 @@ import {
   NestFastifyApplication,
 } from '@nestjs/platform-fastify';
 import { FastifyInstance } from 'fastify';
+import { setUpCors } from './setupCors';
 import { setUpSwagger } from './setupSwagger';
 
 async function bootstrap() {
@@ -17,6 +18,7 @@ async function bootstrap() {
     adapter,
     { logger: ['log', 'error', 'warn', 'debug', 'verbose'], rawBody: true },
   );
+  setUpCors(app);
   setUpSwagger(app);
   await app.listen(process.env.PORT ?? 3000);
 }

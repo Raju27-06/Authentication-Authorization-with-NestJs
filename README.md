@@ -20,6 +20,7 @@ The API runs on `http://localhost:3000` by default, with Swagger docs at `/docs`
 | Variable | Required | Purpose |
 |---|---|---|
 | `PORT` | No (3000) | Port the API listens on |
+| `CORS_ORIGINS` | No (none) | Comma-separated browser origins allowed to call the API, such as `http://localhost:5173`. `*` is not accepted |
 | `MONGODB_URI` | Yes | MongoDB connection string, including the database name |
 | `JWT_SECRET` | Yes | Signs access tokens. Generate one with `openssl rand -base64 48` |
 | `JWT_EXPIRES_IN_SECONDS` | No (3600) | How long an access token lasts |
@@ -41,7 +42,7 @@ The API runs on `http://localhost:3000` by default, with Swagger docs at `/docs`
 
 ### Startup
 
-1. `src/main.ts` creates the Fastify app, sets up Swagger and starts listening.
+1. `src/main.ts` creates the Fastify app, sets up CORS and Swagger and starts listening.
 2. `src/app.module.ts` reads the environment variables, connects to MongoDB, and registers the global guards and request validation.
 3. `UserService` makes sure the unique index on `email` exists. Startup fails if the database already has duplicate emails.
 
@@ -123,6 +124,7 @@ New routes need a login by default. Use these decorators to change that:
 src/
 ├── main.ts                  Starts the app
 ├── app.module.ts            Connects all the parts
+├── setupCors.ts             Allowed browser origins
 ├── setupSwagger.ts          Swagger setup
 ├── validation.provider.ts   Global request validation
 ├── seed-super-admin.ts      Creates the first superAdmin
